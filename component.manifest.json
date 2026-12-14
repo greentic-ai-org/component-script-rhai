@@ -62,7 +62,7 @@
   "hashes": {
     "component_wasm": "blake3:63a960abf0cf41e4641e0c9e1d47628a74b7035301ace1ca5f37477e53b82e26"
   },
-  "id": "ai.greentic.component-script-rhai",
+  "id": "component-script-rhai",
   "limits": {
     "memory_mb": 128,
     "wall_time_ms": 1000

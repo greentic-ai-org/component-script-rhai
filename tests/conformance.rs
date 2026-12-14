@@ -229,3 +229,11 @@ fn solution_aggregation_keeps_buckets_separate_and_reports_every_bad_product() {
     assert_eq!(output["result"]["errors"][1]["product_id"], "c");
     assert_eq!(output["result"]["items"].as_array().unwrap().len(), 4);
 }
+
+#[test]
+fn manifest_and_node_descriptor_use_the_same_component_identity() {
+    let manifest: serde_json::Value =
+        serde_json::from_str(include_str!("../component.manifest.json")).unwrap();
+    let describe: serde_json::Value = serde_json::from_str(&describe_payload()).unwrap();
+    assert_eq!(manifest["id"], describe["component"]["name"]);
+}
