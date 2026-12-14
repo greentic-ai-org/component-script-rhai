@@ -13,7 +13,15 @@ pub struct ScriptOutcome {
 }
 
 pub fn execute_script(invocation: &InvocationEnvelope, config: &ScriptConfig) -> ScriptOutcome {
-    let engine = Engine::new();
+    let mut engine = Engine::new();
+    engine.disable_symbol("import");
+    engine.set_max_operations(100_000);
+    engine.set_max_expr_depths(64, 32);
+    engine.set_max_call_levels(32);
+    engine.set_max_array_size(10_000);
+    engine.set_max_map_size(10_000);
+    engine.set_max_string_size(1_048_576);
+    crate::decimal::register(&mut engine);
     let mut scope = Scope::new();
 
     let msg_value = invocation
@@ -29,10 +37,26 @@ pub fn execute_script(invocation: &InvocationEnvelope, config: &ScriptConfig) ->
             .collect(),
     );
 
-    let msg_dynamic = json_to_dynamic(&msg_value).unwrap_or(Dynamic::UNIT);
-    let payload_dynamic = json_to_dynamic(&invocation.payload).unwrap_or(Dynamic::UNIT);
-    let state_dynamic = json_to_dynamic(&invocation.state).unwrap_or(Dynamic::UNIT);
-    let connections_dynamic = json_to_dynamic(&connections_value).unwrap_or(Dynamic::UNIT);
+    let converted = (|| -> Result<_, String> {
+        Ok((
+            json_to_dynamic(&msg_value)?,
+            json_to_dynamic(&invocation.payload)?,
+            json_to_dynamic(&invocation.state)?,
+            json_to_dynamic(&connections_value)?,
+        ))
+    })();
+    let (msg_dynamic, payload_dynamic, state_dynamic, connections_dynamic) = match converted {
+        Ok(values) => values,
+        Err(error) => {
+            return ScriptOutcome {
+                state_out: invocation.state.clone(),
+                script_value: None,
+                directives: None,
+                script_error: None,
+                conversion_error: Some(error),
+            };
+        }
+    };
 
     scope.push_dynamic("msg", msg_dynamic);
     scope.push_dynamic("payload", payload_dynamic);
@@ -90,7 +114,9 @@ fn json_to_dynamic(value: &Value) -> Result<Dynamic, String> {
             if let Some(i) = n.as_i64() {
                 Ok(Dynamic::from_int(i))
             } else if let Some(u) = n.as_u64() {
-                Ok(Dynamic::from_int(u as INT))
+                INT::try_from(u)
+                    .map(Dynamic::from_int)
+                    .map_err(|_| "Integer exceeds script range".to_string())
             } else if let Some(f) = n.as_f64() {
                 Ok(Dynamic::from_float(f))
             } else {
