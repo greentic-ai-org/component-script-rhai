@@ -2,28 +2,80 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "component-script-rhai invocation input",
   "type": "object",
-  "required": ["config", "payload", "state"],
+  "required": [
+    "config",
+    "payload",
+    "state"
+  ],
   "properties": {
     "config": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "component-script-rhai component configuration",
       "type": "object",
-      "description": "Component configuration including the Rhai script"
+      "additionalProperties": false,
+      "properties": {
+        "script": {
+          "type": "string",
+          "description": "Bounded Rhai source. Read runtime values from payload, e.g. let total = \"0\"; for item in payload.items { total = decimal_add(total, item.amount); } total. Exact money helpers take strings: decimal_add, decimal_sub, decimal_mul, decimal_div, decimal_cmp, decimal_round(value, places, mode), decimal_div_round(a, b, places, mode). Modes: half_even, half_away_from_zero, toward_zero. Do not use binary floating-point operators for money. Scripts cannot call flows; use the flow iterator for child invocations. Return structured results and explicit incomplete status for missing data or ambiguous pricing rules."
+        },
+        "result_mode": {
+          "type": "string",
+          "description": "Wrap script output in {output: ...} or return raw",
+          "enum": [
+            "wrap",
+            "raw"
+          ],
+          "default": "wrap"
+        },
+        "on_error": {
+          "type": "string",
+          "description": "Whether to fail or continue when the script errors",
+          "enum": [
+            "fail",
+            "continue"
+          ],
+          "default": "fail"
+        }
+      },
+      "required": [
+        "script"
+      ]
     },
     "msg": {
       "description": "Optional message envelope propagated from the host",
-      "type": ["object", "null"]
+      "type": [
+        "object",
+        "null"
+      ]
     },
     "payload": {
-      "description": "Invocation payload forwarded to the script",
-      "type": ["object", "array", "string", "number", "boolean", "null"]
+      "description": "Runtime values used by the script as payload; preserve objects and arrays. Monetary decimal values should be strings.",
+      "type": [
+        "object",
+        "array",
+        "string",
+        "number",
+        "boolean",
+        "null"
+      ]
     },
     "state": {
       "description": "State map forwarded to the script",
-      "type": ["object", "array", "string", "number", "boolean", "null"]
+      "type": [
+        "object",
+        "array",
+        "string",
+        "number",
+        "boolean",
+        "null"
+      ]
     },
     "connections": {
       "type": "array",
       "description": "Outgoing node identifiers wired to this component",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "default": []
     }
   },

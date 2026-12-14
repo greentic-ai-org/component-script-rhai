@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+mod decimal;
 mod model;
 mod script_engine;
 
@@ -21,8 +22,8 @@ pub fn describe_payload() -> String {
         "component": {
             "name": "component-script-rhai",
             "org": "ai.greentic",
-            "version": "0.1.0",
-            "world": "greentic:component/component@0.4.0",
+            "version": env!("CARGO_PKG_VERSION"),
+            "world": "greentic:component/component@0.6.0",
             "schemas": {
                 "component": "schemas/component.schema.json",
                 "input": "schemas/io/input.schema.json",
@@ -75,6 +76,31 @@ pub fn handle_invocation(raw_input: &str) -> Result<ComponentResult, ComponentEr
         control,
         error,
     })
+}
+
+/// The discoverable v0.6 operation contract. Recoverable calculation failures
+/// stay in the returned data when the flow explicitly chooses `continue`.
+/// They cannot masquerade as a successful price or be mistaken for a host error.
+pub fn execute_operation(op: &str, input: &Value) -> Result<Value, ComponentError> {
+    if op != "execute" {
+        return Err(ComponentError {
+            kind: "UnknownOperation".into(),
+            message: format!("Unsupported operation: {op}"),
+            details: None,
+        });
+    }
+    let result = handle_invocation(&input.to_string())?;
+    if input.pointer("/config/on_error").and_then(Value::as_str) != Some("continue")
+        && let Some(error) = result.error
+    {
+        return Err(error);
+    }
+    let errors: Vec<_> = result.error.into_iter().collect();
+    Ok(json!({
+        "result": result.payload, "state_updates": result.state_updates,
+        "status": if errors.is_empty() { "complete" } else { "incomplete" },
+        "errors": errors,
+    }))
 }
 
 fn compute_state_updates(state_in: &Value, state_out: &Value) -> Value {
@@ -159,29 +185,56 @@ fn build_component_result(
 
 #[cfg(target_arch = "wasm32")]
 mod component {
-    use super::handle_invocation;
+    use super::execute_operation;
     use greentic_interfaces_guest::component_v0_6::{component_i18n, component_qa, node};
     use greentic_types::cbor::canonical;
 
     pub(super) struct Component;
+
+    fn schema(document: &str) -> node::IoSchema {
+        let value: serde_json::Value =
+            serde_json::from_str(document).expect("embedded JSON Schema");
+        node::IoSchema {
+            schema: node::SchemaSource::InlineCbor(
+                canonical::to_canonical_cbor(&value).expect("schema CBOR"),
+            ),
+            content_type: "application/cbor".to_string(),
+            schema_version: Some("2020-12".to_string()),
+        }
+    }
 
     impl node::Guest for Component {
         fn describe() -> node::ComponentDescriptor {
             node::ComponentDescriptor {
                 name: "component-script-rhai".to_string(),
                 version: env!("CARGO_PKG_VERSION").to_string(),
-                summary: Some("Execute Rhai scripts over invocation envelopes".to_string()),
+                summary: Some("Deterministic calculations, exact decimal money arithmetic, collection filtering, mapping and aggregation with bounded Rhai scripts. Use decimal_add/sub/mul/div/cmp/round on decimal strings; never floating-point money. Scripts can prepare an iteration cursor for an external child-flow call; they cannot invoke flows or access networks.".to_string()),
                 capabilities: Vec::new(),
-                ops: Vec::new(),
+                ops: vec![node::Op {
+                    name: "execute".to_string(),
+                    summary: Some("Execute a bounded deterministic calculation or collection script".to_string()),
+                    input: schema(include_str!("../schemas/io/input.schema.json")),
+                    output: schema(include_str!("../schemas/io/operation-output.schema.json")),
+                    examples: Vec::new(),
+                }],
                 schemas: Vec::new(),
                 setup: None,
             }
         }
 
         fn invoke(
-            _op: String,
+            op: String,
             envelope: node::InvocationEnvelope,
         ) -> Result<node::InvocationResult, node::NodeError> {
+            if op != "execute" {
+                return Err(node::NodeError {
+                    code: "UnknownOperation".to_string(),
+                    message: format!("Unsupported operation: {op}"),
+                    retryable: false,
+                    backoff_ms: None,
+                    details: None,
+                });
+            }
             // Decode the CBOR payload into a JSON Value, then delegate to the
             // existing JSON-based handle_invocation logic.
             let input_json: serde_json::Value = canonical::from_cbor(&envelope.payload_cbor)
@@ -193,36 +246,21 @@ mod component {
                     details: None,
                 })?;
 
-            let input_str = serde_json::to_string(&input_json).map_err(|err| node::NodeError {
-                code: "SerializationError".to_string(),
-                message: format!("Failed to serialize input to JSON: {err}"),
-                retryable: false,
-                backoff_ms: None,
-                details: None,
-            })?;
-
-            match handle_invocation(&input_str) {
+            match execute_operation(&op, &input_json) {
                 Ok(result) => {
-                    let result_json =
-                        serde_json::to_value(&result).map_err(|err| node::NodeError {
-                            code: "SerializationError".to_string(),
-                            message: format!("Failed to serialize result: {err}"),
-                            retryable: false,
-                            backoff_ms: None,
-                            details: None,
-                        })?;
-
-                    let output_cbor = canonical::to_canonical_cbor_allow_floats(&result_json)
-                        .map_err(|err| node::NodeError {
-                            code: "CborEncodeError".to_string(),
-                            message: format!("Failed to encode result as CBOR: {err}"),
-                            retryable: false,
-                            backoff_ms: None,
-                            details: None,
+                    let output_cbor =
+                        canonical::to_canonical_cbor_allow_floats(&result).map_err(|err| {
+                            node::NodeError {
+                                code: "CborEncodeError".to_string(),
+                                message: format!("Failed to encode result as CBOR: {err}"),
+                                retryable: false,
+                                backoff_ms: None,
+                                details: None,
+                            }
                         })?;
 
                     Ok(node::InvocationResult {
-                        ok: result.error.is_none(),
+                        ok: true,
                         output_cbor,
                         output_metadata_cbor: None,
                     })

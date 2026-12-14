@@ -4,7 +4,7 @@ bin = [
 
 [package]
 name = "component-script-rhai"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT"
 rust-version = "1.89"
@@ -33,10 +33,22 @@ features = [
 [dependencies.greentic-types]
 version = ">=1.1.0-dev, <1.2.0-0"
 
+[dependencies.num-bigint]
+version = "0.4"
+
+[dependencies.num-traits]
+version = "0.2"
+
+[dependencies.rust_decimal]
+version = "1"
+default-features = false
+features = ["std"]
+
 [dependencies.rhai]
 version = "1"
 features = [
     "serde",
+    "no_time",
 ]
 
 [dev-dependencies]

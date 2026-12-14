@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Deterministic script operation result",
+  "type": "object",
+  "required": ["result", "state_updates", "status", "errors"],
+  "properties": {
+    "result": {"description": "Script result. With result_mode raw this is the returned value; wrap nests it under output."},
+    "state_updates": {"description": "Explicit script-local state updates; not automatically flow variables."},
+    "status": {"type": "string", "enum": ["complete", "incomplete"]},
+    "errors": {"type": "array", "items": {"type": "object", "properties": {"kind": {"type": "string"}, "message": {"type": "string"}}, "required": ["kind", "message"]}}
+  },
+  "additionalProperties": false
+}

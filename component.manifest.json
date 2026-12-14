@@ -58,9 +58,9 @@
     "title": "component-script-rhai component configuration",
     "type": "object"
   },
-  "describe_export": "get-manifest",
+  "describe_export": "greentic:component/node@0.6.0#describe",
   "hashes": {
-    "component_wasm": "blake3:cddeea68e34b87d9541e6dd8ae794b394a0bf1b3a50508220d105931c9fa588d"
+    "component_wasm": "blake3:63a960abf0cf41e4641e0c9e1d47628a74b7035301ace1ca5f37477e53b82e26"
   },
   "id": "ai.greentic.component-script-rhai",
   "limits": {
@@ -77,6 +77,139 @@
   "supports": [
     "messaging"
   ],
-  "version": "0.1.0",
-  "world": "greentic:component/component@0.4.0"
+  "version": "0.2.1",
+  "world": "greentic:component/component@0.6.0",
+  "operations": [
+    {
+      "name": "execute",
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "component-script-rhai invocation input",
+        "type": "object",
+        "required": [
+          "config",
+          "payload",
+          "state"
+        ],
+        "properties": {
+          "config": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "title": "component-script-rhai component configuration",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "script": {
+                "type": "string",
+                "description": "Bounded Rhai source. Read runtime values from payload, e.g. let total = \"0\"; for item in payload.items { total = decimal_add(total, item.amount); } total. Exact money helpers take strings: decimal_add, decimal_sub, decimal_mul, decimal_div, decimal_cmp, decimal_round(value, places, mode), decimal_div_round(a, b, places, mode). Modes: half_even, half_away_from_zero, toward_zero. Do not use binary floating-point operators for money. Scripts cannot call flows; use the flow iterator for child invocations. Return structured results and explicit incomplete status for missing data or ambiguous pricing rules."
+              },
+              "result_mode": {
+                "type": "string",
+                "description": "Wrap script output in {output: ...} or return raw",
+                "enum": [
+                  "wrap",
+                  "raw"
+                ],
+                "default": "wrap"
+              },
+              "on_error": {
+                "type": "string",
+                "description": "Whether to fail or continue when the script errors",
+                "enum": [
+                  "fail",
+                  "continue"
+                ],
+                "default": "fail"
+              }
+            },
+            "required": [
+              "script"
+            ]
+          },
+          "msg": {
+            "description": "Optional message envelope propagated from the host",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "payload": {
+            "description": "Runtime values used by the script as payload; preserve objects and arrays. Monetary decimal values should be strings.",
+            "type": [
+              "object",
+              "array",
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "State map forwarded to the script",
+            "type": [
+              "object",
+              "array",
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          },
+          "connections": {
+            "type": "array",
+            "description": "Outgoing node identifiers wired to this component",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          }
+        },
+        "additionalProperties": true
+      },
+      "output_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Deterministic script operation result",
+        "type": "object",
+        "required": [
+          "result",
+          "state_updates",
+          "status",
+          "errors"
+        ],
+        "properties": {
+          "result": {
+            "description": "Script result. With result_mode raw this is the returned value; wrap nests it under output."
+          },
+          "state_updates": {
+            "description": "Explicit script-local state updates; not automatically flow variables."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "incomplete"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "message"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
 }
